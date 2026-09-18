@@ -69,8 +69,8 @@ export function assessWorkout(plan,wearable,now){
 export function contextKind(value){
   const v=String(value??"").toLowerCase().trim();
   if(v==="1")return"good";if(v==="2")return"sore";if(v==="3")return"fatigue";
-  if(/chest pain|faint|shortness of breath|dizz|fever|sick|ill|vomit|infection/.test(v))return"ill";
-  if(/injur|sharp pain/.test(v))return"pain";
+  if(/\b(chest pain|chest hurts|tight chest|faint|shortness of breath|dizz\w*|fever|sick|ill|flu|covid|cough\w*|nausea|nauseous|vomit\w*|infection|migraine)\b/.test(v))return"ill";
+  if(/\b(injur\w*|pain|hurt\w*)\b/.test(v))return"pain";
   if(/exhaust|drained|fatigue|wiped/.test(v))return"fatigue";
   if(/sore|stiff|heavy legs/.test(v))return"sore";
   if(/\b([1-2]?[0-9]|30)\s*(min|minutes)\b|short on time|only.*min/.test(v))return"time";
