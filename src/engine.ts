@@ -95,9 +95,16 @@ export function assessWorkout(plan: PlannedWorkout, wearable: WearableData, now:
       inputsInvalid.push(name);
       continue;
     }
+    // Severe outliers cannot make a recommendation less cautious.
+    const severeOutlier = name === "sleepHours" || name === "hrvDeltaPercent"
+      ? metric.value < min : metric.value > max;
+    const benignOutlier = name === "sleepHours" || name === "hrvDeltaPercent"
+      ? metric.value > max : metric.value < min;
+    if (benignOutlier) { inputsInvalid.push(name); continue; }
+    if (severeOutlier) inputsInvalid.push(name);
+    const assessedValue = Math.max(min, Math.min(max, metric.value));
     const ageHours = (reference - measured) / 3_600_000;
     if (ageHours > MAX_AGE_HOURS[name]) { inputsStale.push(name); continue; }
-    // Baseline-relative signals need a meaningful history before they can affect a decision.
     if (name !== "sleepHours" && (metric.baselineDays ?? 0) < 14) {
       factors.push({ metric: name, impact: "neutral", detail: "Baseline history is too short to use this signal." });
       continue;
@@ -105,7 +112,13 @@ export function assessWorkout(plan: PlannedWorkout, wearable: WearableData, now:
     reliableCount++;
     const impact = penalty(name, assessedValue);
     score += impact;
-    factors.push({ metric: name, impact: impact > 0 ? "caution" : "neutral", detail: severeOutlier ? "Reading was outside the expected range in a cautious direction; verify the device data." : description(name, assessedValue) });
+    factors.push({
+      metric: name,
+      impact: impact > 0 ? "caution" : "neutral",
+      detail: severeOutlier
+        ? "Reading was outside the expected range in a cautious direction; verify the device data."
+        : description(name, assessedValue),
+    });
   }
 
   const confidence: Confidence = reliableCount === 0 ? "insufficient" :
@@ -117,8 +130,10 @@ export function assessWorkout(plan: PlannedWorkout, wearable: WearableData, now:
   const prefix = confidence === "insufficient"
     ? "There is not enough current, reliable wearable data to assess readiness. "
     : confidence === "low" ? "This assessment uses limited current data. " : "";
+  const easyCaution = band === "lower_than_usual" && plan.intensity === "easy"
+    ? "Your current signals suggest extra caution even with an easy plan. " : "";
   return {
-    band, confidence, adjustment, recommendation: prefix + COPY[adjustment],
+    band, confidence, adjustment, recommendation: prefix + easyCaution + COPY[adjustment],
     factors, inputsMissing, inputsStale, inputsInvalid, rulesetVersion: RULESET_VERSION,
   };
 }
