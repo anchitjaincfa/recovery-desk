@@ -38,7 +38,10 @@ const RANGES: Record<MetricName, [number, number]> = {
   hrvDeltaPercent: [-80, 200],
   recentLoadRatio: [0, 3],
 };
-const ISO_WITH_ZONE = /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:Z|[+-]\\d{2}:\\d{2})$/;\nconst validTime = (value: string) => typeof value === "string" && ISO_WITH_ZONE.test(value) && Number.isFinite(Date.parse(value));\n\nconst COPY: Record<Adjustment, string> = {
+const ISO_WITH_ZONE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
+const validTime = (value: string) => typeof value === "string" && ISO_WITH_ZONE.test(value) && Number.isFinite(Date.parse(value));
+
+const COPY: Record<Adjustment, string> = {
   as_planned: "Use your planned session and adjust to how you feel.",
   reduce_intensity: "Consider a lighter version of your planned session; adjust to how you feel.",
   easy_only: "Consider an easy session or rest instead of the planned intensity; adjust to how you feel.",
