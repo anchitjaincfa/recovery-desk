@@ -1,5 +1,5 @@
 /** Future server-only contracts; no live integrations are wired. */
-export type Action = "proceed" | "modify" | "replace" | "rest";
+export type Action = "proceed" | "modify" | "replace" | "rest" | "abstain";
 export interface Observation { athleteId:string; provider:string; eventId:string; metric:string; value:number|string; unit:string; observedAt:string; receivedAt:string; quality:"valid"|"suspect"|"invalid"; consentEventId:string }
 export interface ProviderAdapter { verifyWebhook(body:Uint8Array,headers:Record<string,string>):Promise<boolean>; normalize(body:Uint8Array,receivedAt:string):Promise<Observation[]>; revoke(athleteId:string):Promise<void> }
 export interface ObservationStore { insertIfNew(observation:Observation):Promise<"inserted"|"duplicate"> }
