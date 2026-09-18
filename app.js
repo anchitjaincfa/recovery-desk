@@ -16,7 +16,7 @@ const profiles=[
 ];
 days.forEach((day,i)=>{
   const [sleep,resting,hrv,load]=profiles[i];
-  const measuredAt=i===4?"2026-09-13T12:00:00Z":"2026-09-17T10:00:00Z";
+  const measuredAt=i===4?"2026-09-13T12:00:00Z":i===2?"2026-09-17T09:00:00Z":i===3?"2026-09-17T11:00:00Z":"2026-09-17T10:00:00Z";
   const baselineDays=i===5?0:30;
   day.now=sampleNow;
   day.wearable={
