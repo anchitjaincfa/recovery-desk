@@ -1,0 +1,95 @@
+import { describe, expect, it } from "vitest";
+import { assessWorkout, type PlannedWorkout, type WearableData } from "./engine";
+
+const now = "2026-09-17T12:00:00.000Z";
+const plan: PlannedWorkout = { sport: "running", durationMinutes: 60, intensity: "hard" };
+const measuredAt = "2026-09-17T08:00:00.000Z";
+const good: WearableData = {
+  sleepHours: { value: 8, measuredAt },
+  restingHrDeltaBpm: { value: 0, measuredAt, baselineDays: 30 },
+  hrvDeltaPercent: { value: 0, measuredAt, baselineDays: 30 },
+  recentLoadRatio: { value: 1, measuredAt, baselineDays: 30 },
+};
+
+describe("assessWorkout", () => {
+  it("is deterministic and does not exceed the plan", () => {
+    const first = assessWorkout(plan, good, now);
+    expect(assessWorkout(plan, good, now)).toEqual(first);
+    expect(first.band).toBe("typical");
+    expect(first.adjustment).toBe("as_planned");
+    expect(first.confidence).toBe("high");
+  });
+
+  it("treats a cold start as insufficient rather than poor or excellent readiness", () => {
+    const result = assessWorkout(plan, {}, now);
+    expect(result.band).toBe("insufficient_data");
+    expect(result.confidence).toBe("insufficient");
+    expect(result.adjustment).toBe("as_planned");
+    expect(result.inputsMissing).toHaveLength(4);
+  });
+
+  it("discounts old, future, and invalid readings", () => {
+    const result = assessWorkout(plan, {
+      sleepHours: { value: 8, measuredAt: "2026-09-10T08:00:00.000Z" },
+      restingHrDeltaBpm: { value: 0, measuredAt: "2026-09-18T08:00:00.000Z", baselineDays: 30 },
+      hrvDeltaPercent: { value: Number.NaN, measuredAt, baselineDays: 30 },
+      recentLoadRatio: { value: 9, measuredAt, baselineDays: 30 },
+    }, now);
+    expect(result.band).toBe("insufficient_data");
+    expect(result.inputsStale).toEqual(["sleepHours"]);
+    expect(result.inputsInvalid).toEqual(["restingHrDeltaBpm", "hrvDeltaPercent", "recentLoadRatio"]);
+  });
+
+  it("does not trust short baselines", () => {
+    const result = assessWorkout(plan, {
+      restingHrDeltaBpm: { value: 12, measuredAt, baselineDays: 3 },
+    }, now);
+    expect(result.band).toBe("insufficient_data");
+    expect(result.factors[0].detail).toContain("too short");
+  });
+
+  it("uses caution flags to reduce hard sessions without diagnosing", () => {
+    const result = assessWorkout(plan, {
+      ...good,
+      sleepHours: { value: 4.5, measuredAt },
+      hrvDeltaPercent: { value: -25, measuredAt, baselineDays: 30 },
+    }, now);
+    expect(result.band).toBe("lower_than_usual");
+    expect(result.adjustment).toBe("easy_only");
+    expect(result.factors.filter(f => f.impact === "caution").map(f => f.metric))
+      .toEqual(["sleepHours", "hrvDeltaPercent"]);
+    expect(JSON.stringify(result)).not.toMatch(/diagnos|illness|infection|overtrain|arrhythmia/i);
+  });
+
+  it("never recommends above easy for an easy planned workout", () => {
+    const result = assessWorkout({ ...plan, intensity: "easy" }, {
+      sleepHours: { value: 4, measuredAt },
+    }, now);
+    expect(result.adjustment).toBe("as_planned");
+    expect(result.band).toBe("lower_than_usual");
+  });
+
+  it("makes worsening a single signal non-improving", () => {
+    const scores = [8, 7, 6, 5, 4].map(value =>
+      assessWorkout(plan, { sleepHours: { value, measuredAt } }, now));
+    const rank = { insufficient_data: 0, lower_than_usual: 1, typical: 2 };
+    for (let i = 1; i < scores.length; i++) {
+      expect(rank[scores[i].band]).toBeLessThanOrEqual(rank[scores[i - 1].band]);
+    }
+  });
+
+  it("never increases confidence when a signal is removed", () => {
+    const rank = { insufficient: 0, low: 1, moderate: 2, high: 3 };
+    for (const key of Object.keys(good) as (keyof WearableData)[]) {
+      const reduced = { ...good };
+      delete reduced[key];
+      expect(rank[assessWorkout(plan, reduced, now).confidence])
+        .toBeLessThanOrEqual(rank[assessWorkout(plan, good, now).confidence]);
+    }
+  });
+
+  it("rejects invalid plans", () => {
+    expect(() => assessWorkout({ ...plan, durationMinutes: -1 }, good, now)).toThrow(TypeError);
+    expect(() => assessWorkout(plan, good, "not-a-date")).toThrow(TypeError);
+  });
+});
