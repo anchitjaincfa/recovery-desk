@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assessWorkout, evaluate, type PlannedWorkout, type WearableData } from "./engine";
+import { assessWorkout, evaluate, contextKind, type PlannedWorkout, type WearableData } from "./engine";
 
 const now = "2026-09-17T12:00:00.000Z";
 const plan: PlannedWorkout = { sport: "running", durationMinutes: 60, intensity: "hard" };
@@ -72,9 +72,9 @@ describe("assessWorkout", () => {
   it("makes worsening a single signal non-improving", () => {
     const scores = [8, 7, 6, 5, 4].map(value =>
       assessWorkout(plan, { sleepHours: { value, measuredAt } }, now));
-    const rank = { insufficient_data: 0, lower_than_usual: 1, typical: 2 };
+    const caution = { as_planned: 0, reduce_intensity: 1, easy_only: 2 };
     for (let i = 1; i < scores.length; i++) {
-      expect(rank[scores[i].band]).toBeLessThanOrEqual(rank[scores[i - 1].band]);
+      expect(caution[scores[i].adjustment]).toBeGreaterThanOrEqual(caution[scores[i - 1].adjustment]);
     }
   });
 
@@ -128,5 +128,18 @@ describe("browser decision integration", () => {
     const result = evaluate({ day: { ...day, wearable: {} } });
     expect(result.state).toBe("modify");
     expect(result.assessment.band).toBe("insufficient_data");
+  });
+});
+
+describe("reply safety classification", () => {
+  it("recognizes plain pain and common symptom reports", () => {
+    for (const text of ["knee pain", "bad pain in my knee", "chest hurts", "tight chest", "flu", "covid", "nauseous"]) {
+      expect(["ill", "pain"]).toContain(contextKind(text));
+    }
+  });
+  it("does not treat embedded ill as illness", () => {
+    for (const text of ["Achilles tight", "still sore", "feeling chilly"]) {
+      expect(contextKind(text)).not.toBe("ill");
+    }
   });
 });
