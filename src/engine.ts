@@ -80,7 +80,6 @@ export function assessWorkout(plan: PlannedWorkout, wearable: WearableData, now:
   const inputsInvalid: MetricName[] = [];
   let score = 0;
   let reliableCount = 0;
-  let freshCount = 0;
 
   for (const name of METRICS) {
     const metric = wearable[name];
@@ -95,7 +94,6 @@ export function assessWorkout(plan: PlannedWorkout, wearable: WearableData, now:
     }
     const ageHours = (reference - measured) / 3_600_000;
     if (ageHours > MAX_AGE_HOURS[name]) { inputsStale.push(name); continue; }
-    freshCount++;
     // Baseline-relative signals need a meaningful history before they can affect a decision.
     if (name !== "sleepHours" && (metric.baselineDays ?? 0) < 14) {
       factors.push({ metric: name, impact: "neutral", detail: "Baseline history is too short to use this signal." });
