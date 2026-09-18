@@ -38,7 +38,7 @@ const RANGES: Record<MetricName, [number, number]> = {
   hrvDeltaPercent: [-80, 200],
   recentLoadRatio: [0, 3],
 };
-const COPY: Record<Adjustment, string> = {
+const ISO_WITH_ZONE = /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:Z|[+-]\\d{2}:\\d{2})$/;\nconst validTime = (value: string) => typeof value === "string" && ISO_WITH_ZONE.test(value) && Number.isFinite(Date.parse(value));\n\nconst COPY: Record<Adjustment, string> = {
   as_planned: "Use your planned session and adjust to how you feel.",
   reduce_intensity: "Consider a lighter version of your planned session; adjust to how you feel.",
   easy_only: "Consider an easy session or rest instead of the planned intensity; adjust to how you feel.",
@@ -70,7 +70,7 @@ function description(name: MetricName, value: number): string {
 
 /** Pass the planning timestamp explicitly. No clock, I/O, or mutable state is read. */
 export function assessWorkout(plan: PlannedWorkout, wearable: WearableData, now: string): Assessment {
-  if (!validPlan(plan) || !Number.isFinite(Date.parse(now)) || !wearable || typeof wearable !== "object") {
+  if (!validPlan(plan) || !validTime(now) || !wearable || typeof wearable !== "object") {
     throw new TypeError("Invalid workout, wearable data, or planning timestamp.");
   }
   const reference = Date.parse(now);
@@ -84,9 +84,9 @@ export function assessWorkout(plan: PlannedWorkout, wearable: WearableData, now:
   for (const name of METRICS) {
     const metric = wearable[name];
     if (!metric) { inputsMissing.push(name); continue; }
-    const measured = Date.parse(metric.measuredAt);
+    const measured = validTime(metric.measuredAt) ? Date.parse(metric.measuredAt) : Number.NaN;
     const [min, max] = RANGES[name];
-    if (!Number.isFinite(metric.value) || metric.value < min || metric.value > max ||
+    if (!Number.isFinite(metric.value) ||
         !Number.isFinite(measured) || measured > reference ||
         (metric.baselineDays !== undefined && (!Number.isInteger(metric.baselineDays) || metric.baselineDays < 0))) {
       inputsInvalid.push(name);
@@ -100,14 +100,14 @@ export function assessWorkout(plan: PlannedWorkout, wearable: WearableData, now:
       continue;
     }
     reliableCount++;
-    const impact = penalty(name, metric.value);
+    const impact = penalty(name, assessedValue);
     score += impact;
-    factors.push({ metric: name, impact: impact > 0 ? "caution" : "neutral", detail: description(name, metric.value) });
+    factors.push({ metric: name, impact: impact > 0 ? "caution" : "neutral", detail: severeOutlier ? "Reading was outside the expected range in a cautious direction; verify the device data." : description(name, assessedValue) });
   }
 
   const confidence: Confidence = reliableCount === 0 ? "insufficient" :
     reliableCount === 1 ? "low" : reliableCount === 2 ? "moderate" : "high";
-  const band: Band = reliableCount === 0 ? "insufficient_data" : score >= 3 ? "lower_than_usual" : "typical";
+  const band: Band = score >= 3 ? "lower_than_usual" : reliableCount < 2 ? "insufficient_data" : "typical";
   const adjustment: Adjustment = band === "lower_than_usual"
     ? (plan.intensity === "hard" ? "easy_only" : plan.intensity === "moderate" ? "reduce_intensity" : "as_planned")
     : "as_planned";
