@@ -33,7 +33,7 @@ describe("assessWorkout", () => {
       sleepHours: { value: 8, measuredAt: "2026-09-10T08:00:00.000Z" },
       restingHrDeltaBpm: { value: 0, measuredAt: "2026-09-18T08:00:00.000Z", baselineDays: 30 },
       hrvDeltaPercent: { value: Number.NaN, measuredAt, baselineDays: 30 },
-      recentLoadRatio: { value: 9, measuredAt, baselineDays: 30 },
+      recentLoadRatio: { value: -1, measuredAt, baselineDays: 30 },
     }, now);
     expect(result.band).toBe("insufficient_data");
     expect(result.inputsStale).toEqual(["sleepHours"]);
@@ -86,6 +86,23 @@ describe("assessWorkout", () => {
       expect(rank[assessWorkout(plan, reduced, now).confidence])
         .toBeLessThanOrEqual(rank[assessWorkout(plan, good, now).confidence]);
     }
+  });
+
+  it("keeps severe outliers cautious while flagging device data", () => {
+    const result = assessWorkout(plan, {
+      restingHrDeltaBpm: { value: 31, measuredAt, baselineDays: 30 },
+    }, now);
+    expect(result.band).toBe("lower_than_usual");
+    expect(result.adjustment).toBe("easy_only");
+    expect(result.inputsInvalid).toEqual(["restingHrDeltaBpm"]);
+  });
+
+  it("rejects timezone-less timestamps", () => {
+    expect(() => assessWorkout(plan, good, "2026-09-17T12:00:00")).toThrow(TypeError);
+    const result = assessWorkout(plan, {
+      sleepHours: { value: 8, measuredAt: "2026-09-17T08:00:00" },
+    }, now);
+    expect(result.inputsInvalid).toEqual(["sleepHours"]);
   });
 
   it("rejects invalid plans", () => {
