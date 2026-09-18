@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assessWorkout, type PlannedWorkout, type WearableData } from "./engine";
+import { assessWorkout, evaluate, type PlannedWorkout, type WearableData } from "./engine";
 
 const now = "2026-09-17T12:00:00.000Z";
 const plan: PlannedWorkout = { sport: "running", durationMinutes: 60, intensity: "hard" };
@@ -108,5 +108,25 @@ describe("assessWorkout", () => {
   it("rejects invalid plans", () => {
     expect(() => assessWorkout({ ...plan, durationMinutes: -1 }, good, now)).toThrow(TypeError);
     expect(() => assessWorkout(plan, good, "not-a-date")).toThrow(TypeError);
+  });
+});
+
+describe("browser decision integration", () => {
+  const day = { type: "hard" as const, sport: "running", durationMinutes: 45, now,
+    wearable: good };
+  it("uses the tested assessment for the default call", () => {
+    const result = evaluate({ day });
+    expect(result.state).toBe("proceed");
+    expect(result.assessment).toEqual(assessWorkout(plan, good, now));
+  });
+  it("lets reported context override wearable data", () => {
+    expect(evaluate({ day, replies: ["I feel sick"] }).state).toBe("rest");
+    expect(evaluate({ day, replies: ["My legs are sore"] }).state).toBe("replace");
+    expect(evaluate({ day, replies: ["Only 20 min"] }).state).toBe("modify");
+  });
+  it("does not treat missing data as a green light", () => {
+    const result = evaluate({ day: { ...day, wearable: {} } });
+    expect(result.state).toBe("modify");
+    expect(result.assessment.band).toBe("insufficient_data");
   });
 });
